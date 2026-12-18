@@ -47,4 +47,17 @@ abstract class DuskTestCase extends BaseTestCase
             )
         );
     }
+
+    /**
+     * XPath do link/botão $acao (ex.: "Editar", "Deletar") na linha da
+     * tabela cuja célula tem exatamente o texto $texto.
+     *
+     * Evita clicar no primeiro "Deletar" da página quando o banco tem
+     * outros registros (de outros testes ou de execuções anteriores).
+     */
+    protected function naLinha(string $texto, string $acao): string
+    {
+        return "//tr[td[normalize-space()='{$texto}']]"
+            . "//*[self::a or self::button][contains(normalize-space(), '{$acao}')]";
+    }
 }
