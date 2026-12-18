@@ -3,6 +3,8 @@
 namespace Tests\Browser;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use App\Models\Instituicao;
+use Facebook\WebDriver\WebDriverBy;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 use Illuminate\Http\UploadedFile;
@@ -15,7 +17,10 @@ class PedidoCrudTest extends DuskTestCase
         $filePath = sys_get_temp_dir() . '/fake_teste_' . time() . '.pdf';
         file_put_contents($filePath, '%PDF-1.4\n%Arquivo falso para testes do Dusk\n');
     
-        $this->browse(function (Browser $browser) use ($filePath) {
+        $pais = 'Pais Dusk ' . uniqid();
+        $nomeInstituicao = 'Instituicao Dusk ' . uniqid();
+
+        $this->browse(function (Browser $browser) use ($filePath, $pais, $nomeInstituicao) {
             $browser->visit('/')
                 ->clicklink('Entrar')
                 ->type('loginUsuario', 111111)
@@ -23,42 +28,58 @@ class PedidoCrudTest extends DuskTestCase
                 ->waitForText('Sair');
                             
             $browser->clicklink('Países')
-                ->type('nome', 'Brasil')
-                ->press('submit')
-                ->assertSee('Brasil');
+                ->type('nome', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('submit'))
+                ->type('search', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('Buscar'));
 
-            $browser->clicklink('Brasil')
-                ->waitForText('Adicionar uma Instituição para Brasil')
-                ->type('nome_instituicao', 'USP')
-                ->press('submit');
+            $browser->clicklink($pais)
+                ->waitForText("Adicionar uma Instituição para {$pais}")
+                ->type('nome_instituicao', $nomeInstituicao)
+                ->waitForReload(fn (Browser $b) => $b->press('submit'));
+
+            $instituicao = Instituicao::where('nome_instituicao', $nomeInstituicao)->firstOrFail();
 
             $browser->clicklink('Nova solicitação')
                 ->clicklink('Reaproveitamento de créditos')
-                ->select('id_country')
-                ->select('instituicao_id')
+                ->select('id_country', $instituicao->country_id)
+                ->waitFor("#instituicao_id option[value='{$instituicao->id}']")
+                ->select('instituicao_id', $instituicao->id)
                 ->select('tipo')
                 ->attach('file', $filePath)
                 ->press('Enviar')
-                ->assertSee("O preenchimento do");
+                ->waitForText("O preenchimento do");
             
-            $browser->clicklink('Intercambio')
-                ->press('Deletar')
-                ->pause(5000)
+            $browser->clicklink('Intercambio');
+
+            // Limpeza: pedido, instituição e país criados por este teste
+            $browser->clickAtXPath($this->naLinha($nomeInstituicao, 'Deletar'))
+                ->waitForDialog()
                 ->assertDialogOpened('Tem certeza que deseja excluir?')
-                ->acceptDialog();
+                ->acceptDialog()
+                ->waitUsing(null, 100, fn () => count($browser->driver->findElements(
+                    WebDriverBy::xpath($this->naLinha($nomeInstituicao, 'Deletar'))
+                )) === 0, 'O pedido não foi excluído.');
 
             $browser->clicklink('Países')
-                ->clicklink('Brasil')
-                ->press('Deletar')
+                ->type('search', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('Buscar'))
+                ->clicklink($pais)
+                ->waitForText("Adicionar uma Instituição para {$pais}")
+                ->clickAtXPath($this->naLinha($nomeInstituicao, 'Deletar'))
+                ->waitForDialog()
                 ->assertDialogOpened('Tem certeza que deseja excluir a Instituição?')
                 ->acceptDialog()
-                ->assertSee('Instituição excluída com sucesso.');
+                ->waitForText('Instituição excluída com sucesso.');
 
             $browser->clicklink('Países')
-                ->press('Deletar')
+                ->type('search', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('Buscar'))
+                ->clickAtXPath($this->naLinha($pais, 'Deletar'))
+                ->waitForDialog()
                 ->assertDialogOpened('Tem certeza que deseja excluir o País?')
                 ->acceptDialog()
-                ->assertSee('País excluído com sucesso.');
+                ->waitForText('País excluído com sucesso.');
         });
 
         if (file_exists($filePath)) {

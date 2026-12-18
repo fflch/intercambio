@@ -2,52 +2,57 @@
 
 namespace Tests\Browser;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
 class InstitutionCrudTest extends DuskTestCase
 {
-    /**
-     * A Dusk test example.
-     */
     public function test_instituicao_crud(): void
     {
-        $this->browse(function (Browser $browser) {
+        // Nomes únicos: o teste não depende do que já existe no banco.
+        $pais = 'Pais Dusk ' . uniqid();
+        $instituicao = 'Instituicao Dusk ' . uniqid();
+        $novaInstituicao = 'Instituicao Dusk Editada ' . uniqid();
+
+        $this->browse(function (Browser $browser) use ($pais, $instituicao, $novaInstituicao) {
             $browser->visit('/')
                 ->clicklink('Entrar')
                 ->type('loginUsuario', 111111)
                 ->press('Login')
                 ->waitForText('Sair');
-                            
+
             $browser->clicklink('Países')
-                ->type('nome', 'Brasil')
-                ->press('submit')
-                ->assertSee('Brasil');
+                ->type('nome', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('submit'))
+                ->type('search', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('Buscar'));
 
-            $browser->clicklink('Brasil')
-                ->waitForText('Adicionar uma Instituição para Brasil')
-                ->type('nome_instituicao', 'Universidade de São Paulo')
-                ->press('submit')
-                ->assertSee('Universidade de São Paulo');
+            $browser->clicklink($pais)
+                ->waitForText("Adicionar uma Instituição para {$pais}")
+                ->type('nome_instituicao', $instituicao)
+                ->waitForReload(fn (Browser $b) => $b->press('submit'))
+                ->assertSee($instituicao);
 
-            $browser->clicklink('Editar')
-                ->type('nome_instituicao', 'USP')
-                ->press('submit')
-                ->assertSee('USP');
+            $browser->waitForReload(fn (Browser $b) => $b->clickAtXPath($this->naLinha($instituicao, 'Editar')))
+                ->type('nome_instituicao', $novaInstituicao)
+                ->waitForReload(fn (Browser $b) => $b->press('submit'))
+                ->assertSee($novaInstituicao);
 
-            $browser->press('Deletar')
+            $browser->clickAtXPath($this->naLinha($novaInstituicao, 'Deletar'))
+                ->waitForDialog()
                 ->assertDialogOpened('Tem certeza que deseja excluir a Instituição?')
                 ->acceptDialog()
-                ->assertSee('Instituição excluída com sucesso.');
+                ->waitForText('Instituição excluída com sucesso.')
+                ->assertDontSee($novaInstituicao);
 
             $browser->clicklink('Países')
-                ->waitForText('Brasil');
-
-            $browser->press('Deletar')
+                ->type('search', $pais)
+                ->waitForReload(fn (Browser $b) => $b->press('Buscar'))
+                ->clickAtXPath($this->naLinha($pais, 'Deletar'))
+                ->waitForDialog()
                 ->assertDialogOpened('Tem certeza que deseja excluir o País?')
                 ->acceptDialog()
-                ->assertSee('País excluído com sucesso.');
+                ->waitForText('País excluído com sucesso.');
         });
     }
 }
